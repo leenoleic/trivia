@@ -1,62 +1,82 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Holiday Trivia Night</title>
+<title>Holiday Trivia Live</title>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap" rel="stylesheet">
 <style>
-body{margin:0;background:#12483b;color:#1d2b27;font:17px/1.5 Fredoka,system-ui,sans-serif}
-main{max-width:620px;margin:auto;padding:20px}
-h1{color:#fff;font-size:2.2rem}
-h2{color:#ffd36b;margin:2em 0 .4em}
-.q{background:#fff;padding:14px;margin:0 0 10px;border-left:8px solid #b3263e;border-radius:6px}
-.q small{display:block;color:#5b6b66}
-input{box-sizing:border-box;width:100%;font:inherit;padding:10px;margin-top:8px;border:2px solid #b9c9c3;border-radius:6px}
-button{width:100%;font:600 1.1rem Fredoka,sans-serif;padding:14px;background:#ffd36b;border:0;border-radius:6px;cursor:pointer}
-#msg{color:#fff;font-size:1.2rem}
+body{margin:0;background:#12483b;color:#fff;font:18px/1.5 Fredoka,system-ui,sans-serif;text-align:center}
+main{max-width:560px;margin:auto;padding:20px}
+h2{font-size:1.6rem}
+input,button{box-sizing:border-box;width:100%;font:inherit;padding:14px;margin:6px 0;border:0;border-radius:6px}
+button{background:#ffd36b;color:#1d2b27;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5}
+#time{font-size:3rem;color:#ffd36b}
+li{text-align:left}
 </style></head><body><main>
-<h1>Holiday Trivia Night</h1>
-<p id="msg">Loading questions…</p>
-<form id="f" hidden>
-<div class="q"><label>Your name or team<input id="name" required maxlength="40"></label></div>
-<div id="list"></div>
-<button>Send my answers</button>
-</form>
+<h1>Holiday Trivia Live</h1>
+<form id="join"><input id="name" placeholder="Your name or team" required maxlength="30"><button>Join game</button></form>
+<div id="host" hidden><input id="pin" type="password" placeholder="Host PIN">
+<button data-do="next">Next question</button><button data-do="reveal">Show answer and scores</button></div>
+<div id="time"></div><h2 id="question"></h2>
+<form id="play" hidden><input id="answer" autocomplete="off" placeholder="Type your answer" required maxlength="100"><button>Lock in</button></form>
+<p id="msg"></p><ol id="board"></ol>
 </main>
 <script>
 // Paste your Apps Script web app URL (ends in /exec)
 const API = "https://script.google.com/macros/s/AKfycbyideprBZ6SL47Db83PBWxCv1tFF9FxuolsLWT5TT-mqUisJunscEWLKsWqrMXt1AEWHg/exec";
 const $ = id => document.getElementById(id);
-const el = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.appendChild(e); return e; };
+const isHost = location.hash === "#host";
+let name = "", shown = 0, sent = 0;
+const post = async body => (await fetch(API, { method: "POST", body: JSON.stringify(body) })).json();
 
-fetch(API).then(r => r.json()).then(qs => {
-  let group = "";
-  qs.forEach((q, i) => {
-    const g = q.round + ": " + q.category;
-    if (g !== group) el("h2", group = g, $("list"));
-    const box = el("div", "", $("list")); box.className = "q";
-    const label = el("label", (i + 1) + ". " + q.question, box);
-    const input = el("input", "", label);
-    input.name = q.id; input.autocomplete = "off"; input.maxLength = 100;
-  });
-  $("msg").textContent = "Type your answers. You can only send once.";
-  $("f").hidden = false;
-}).catch(() => $("msg").textContent = "Questions didn’t load. Check the web app URL, then refresh.");
+if (isHost) { $("join").hidden = true; $("host").hidden = false; poll(); }
 
-$("f").onsubmit = async e => {
+$("join").onsubmit = async e => {
   e.preventDefault();
-  const button = e.target.querySelector("button");
-  button.disabled = true; button.textContent = "Sending…";
-  const answers = {};
-  $("list").querySelectorAll("input").forEach(i => answers[i.name] = i.value);
+  const n = $("name").value.trim();
   try {
-    const res = await (await fetch(API, { method: "POST", body: JSON.stringify({ name: $("name").value.trim(), answers }) })).json();
-    if (!res.ok) throw new Error(res.error);
-    $("f").hidden = true;
-    $("msg").textContent = "Answers sent. Wait for the host to announce the scores.";
-  } catch (err) {
-    $("msg").textContent = err.message || "Not sent. Try again.";
-    button.disabled = false; button.textContent = "Send my answers";
-  }
-  scrollTo(0, 0);
+    const r = await post({ do: "join", name: n });
+    if (!r.ok) throw new Error(r.error);
+    name = n; $("join").hidden = true; $("msg").textContent = "You’re in. Wait for the host."; poll();
+  } catch (err) { $("msg").textContent = err.message; }
 };
+
+async function poll() {
+  try {
+    const s = await (await fetch(API)).json();
+    if (s.n) {
+      if (s.n !== shown) { shown = s.n; $("answer").value = ""; $("msg").textContent = ""; }
+      $("question").textContent = s.n + ". " + s.question;
+      const open = !s.answer && s.left > 0;
+      $("time").textContent = open ? Math.ceil(s.left) : "";
+      $("play").hidden = isHost || !open || sent === s.n;
+      if (s.answer) $("msg").textContent = "Answer: " + s.answer;
+      $("board").replaceChildren(...(s.board || []).map(p => {
+        const li = document.createElement("li"); li.textContent = p[0] + ": " + p[1]; return li;
+      }));
+    }
+  } catch (err) {}
+  setTimeout(poll, 2500);
+}
+
+$("play").onsubmit = async e => {
+  e.preventDefault();
+  const n = shown, button = e.target.querySelector("button");
+  button.disabled = true;
+  try {
+    const r = await post({ do: "answer", name, n, answer: $("answer").value });
+    if (!r.ok) throw new Error(r.error);
+    sent = n; $("play").hidden = true; $("msg").textContent = "Locked in.";
+  } catch (err) { $("msg").textContent = err.message; }
+  button.disabled = false;
+};
+
+$("host").querySelectorAll("button").forEach(b => b.onclick = async () => {
+  b.disabled = true;
+  try {
+    const r = await post({ do: b.dataset.do, pin: $("pin").value });
+    $("msg").textContent = r.ok ? "" : r.error;
+  } catch (err) { $("msg").textContent = "Not sent. Try again."; }
+  b.disabled = false;
+});
 </script></body></html>
