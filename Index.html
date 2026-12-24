@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Holiday Trivia Night</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#12483b;color:#1d2b27;font:17px/1.5 Fredoka,system-ui,sans-serif}
+main{max-width:620px;margin:auto;padding:20px}
+h1{color:#fff;font-size:2.2rem}
+h2{color:#ffd36b;margin:2em 0 .4em}
+.q{background:#fff;padding:14px;margin:0 0 10px;border-left:8px solid #b3263e;border-radius:6px}
+.q small{display:block;color:#5b6b66}
+input{box-sizing:border-box;width:100%;font:inherit;padding:10px;margin-top:8px;border:2px solid #b9c9c3;border-radius:6px}
+button{width:100%;font:600 1.1rem Fredoka,sans-serif;padding:14px;background:#ffd36b;border:0;border-radius:6px;cursor:pointer}
+#msg{color:#fff;font-size:1.2rem}
+</style></head><body><main>
+<h1>Holiday Trivia Night</h1>
+<p id="msg">Loading questions…</p>
+<form id="f" hidden>
+<div class="q"><label>Your name or team<input id="name" required maxlength="40"></label></div>
+<div id="list"></div>
+<button>Send my answers</button>
+</form>
+</main>
+<script>
+// Paste your Apps Script web app URL (ends in /exec)
+const API = "PASTE_URL_HERE";
+const $ = id => document.getElementById(id);
+const el = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.appendChild(e); return e; };
+
+fetch(API).then(r => r.json()).then(qs => {
+  let group = "";
+  qs.forEach((q, i) => {
+    const g = q.round + ": " + q.category;
+    if (g !== group) el("h2", group = g, $("list"));
+    const box = el("div", "", $("list")); box.className = "q";
+    const label = el("label", (i + 1) + ". " + q.question, box);
+    const input = el("input", "", label);
+    input.name = q.id; input.autocomplete = "off"; input.maxLength = 100;
+  });
+  $("msg").textContent = "Type your answers. You can only send once.";
+  $("f").hidden = false;
+}).catch(() => $("msg").textContent = "Questions didn’t load. Check the web app URL, then refresh.");
+
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  const button = e.target.querySelector("button");
+  button.disabled = true; button.textContent = "Sending…";
+  const answers = {};
+  $("list").querySelectorAll("input").forEach(i => answers[i.name] = i.value);
+  try {
+    const res = await (await fetch(API, { method: "POST", body: JSON.stringify({ name: $("name").value.trim(), answers }) })).json();
+    if (!res.ok) throw new Error(res.error);
+    $("f").hidden = true;
+    $("msg").textContent = "Answers sent. Wait for the host to announce the scores.";
+  } catch (err) {
+    $("msg").textContent = err.message || "Not sent. Try again.";
+    button.disabled = false; button.textContent = "Send my answers";
+  }
+  scrollTo(0, 0);
+};
+</script></body></html>
